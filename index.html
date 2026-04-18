@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>精準單字測驗 🎯</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; justify-content: center; padding: 20px; background-color: #f0f2f5; color: #333; }
+        #app-container { background: white; padding: 2rem; border-radius: 15px; box-shadow: 0 8px 30px rgba(0,0,0,0.1); width: 100%; max-width: 500px; }
+        h1 { text-align: center; color: #1a73e8; }
+        
+        /* 輸入區域 */
+        textarea { width: 100%; height: 180px; padding: 12px; border: 2px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 1rem; resize: vertical; }
+        .btn-primary { width: 100%; background-color: #1a73e8; color: white; border: none; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 15px; font-size: 1rem; }
+        
+        /* 遊戲與結果區域 */
+        #game-area, #result-area { display: none; text-align: center; }
+        #progress-bar { font-size: 0.9rem; color: #666; margin-bottom: 10px; }
+        #word-display { font-size: 3rem; margin: 20px 0; font-weight: bold; }
+        .option-btn { display: block; width: 100%; background: #fff; border: 2px solid #dadce0; padding: 12px; margin: 10px 0; border-radius: 10px; cursor: pointer; font-size: 1.1rem; }
+        
+        #msg { margin-top: 20px; font-size: 1.1rem; font-weight: bold; min-height: 25px; }
+        .final-score { font-size: 2rem; color: #1a73e8; margin: 20px 0; }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="setup-area">
+        <h1>單字匯入 📑</h1>
+        <p style="font-size: 0.9rem; color: #666;">輸入多少單字，就考多少題！(格式：英文,中文)</p>
+        <textarea id="bulk-input" placeholder="Apple,蘋果&#10;Banana,香蕉&#10;Cat,貓咪"></textarea>
+        <button class="btn-primary" onclick="processWords()">開始測驗</button>
+    </div>
+
+    <div id="game-area">
+        <div id="progress-bar">進度：第 <span id="current-idx-display">1</span> / <span id="total-idx-display">0</span> 題</div>
+        <div id="word-display">WORD</div>
+        <div id="options-container"></div>
+        <div id="msg"></div>
+    </div>
+
+    <div id="result-area">
+        <h1>測驗完成！🎊</h1>
+        <div class="final-score">得分：<span id="final-score-val">0</span> / <span id="final-total-val">0</span></div>
+        <p id="evaluation-msg"></p>
+        <button class="btn-primary" onclick="location.reload()">重新開始</button>
+    </div>
+</div>
+
+<script>
+    let userWordBank = [];
+    let currentIndex = 0;
+    let correctCount = 0;
+
+    function processWords() {
+        const text = document.getElementById('bulk-input').value.trim();
+        if (!text) return alert("請輸入單字！");
+
+        const lines = text.split('\n');
+        userWordBank = [];
+
+        lines.forEach(line => {
+            const parts = line.split(/[,，]/);
+            if (parts.length >= 2) {
+                const en = parts[0].trim();
+                const zh = parts[1].trim();
+                if (en && zh) userWordBank.push({ en, zh });
+            }
+        });
+
+        if (userWordBank.length < 3) return alert("請至少輸入 3 個單字以產生選項。");
+
+        // --- 關鍵步驟：打亂單字順序 (Fisher-Yates Shuffle) ---
+        for (let i = userWordBank.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [userWordBank[i], userWordBank[j]] = [userWordBank[j], userWordBank[i]];
+        }
+
+        currentIndex = 0;
+        correctCount = 0;
+        document.getElementById('total-idx-display').textContent = userWordBank.length;
+        document.getElementById('setup-area').style.display = 'none';
+        document.getElementById('game-area').style.display = 'block';
+        
+        renderQuestion();
+    }
+
+    function renderQuestion() {
+        if (currentIndex >= userWordBank.length) {
+            showResult();
+            return;
+        }
+
+        document.getElementById('msg').textContent = "";
+        document.getElementById('current-idx-display').textContent = currentIndex + 1;
+        
+        const currentWord = userWordBank[currentIndex];
+        document.getElementById('word-display').textContent = currentWord.en;
+
+        // 產生選項
+        const container = document.getElementById('options-container');
+        container.innerHTML = "";
+
+        let options = [currentWord.zh];
+        // 從整個單字庫找錯誤選項
+        let others = userWordBank.filter(w => w.zh !== currentWord.zh).map(w => w.zh);
+        // 洗牌錯誤選項並取前兩個
+        others.sort(() => Math.random() - 0.5);
+        options.push(others[0], others[1]);
+
+        options.sort(() => Math.random() - 0.5);
+
+        options.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = "option-btn";
+            btn.textContent = opt;
+            btn.onclick = () => checkAnswer(opt, currentWord.zh);
+            container.appendChild(btn);
+        });
+    }
+
+    function checkAnswer(selected, correct) {
+        const msg = document.getElementById('msg');
+        const btns = document.querySelectorAll('.option-btn');
+        btns.forEach(b => b.disabled = true); // 防止重複點擊
+
+        if (selected === correct) {
+            correctCount++;
+            msg.textContent = "正確！✨";
+            msg.style.color = "#00b894";
+        } else {
+            msg.textContent = `答錯了！答案是：${correct}`;
+            msg.style.color = "#d63031";
+        }
+
+        currentIndex++;
+        // 延遲後進入下一題
+        setTimeout(renderQuestion, 1000);
+    }
+
+    function showResult() {
+        document.getElementById('game-area').style.display = 'none';
+        document.getElementById('result-area').style.display = 'block';
+        document.getElementById('final-score-val').textContent = correctCount;
+        document.getElementById('final-total-val').textContent = userWordBank.length;
+        
+        const percent = (correctCount / userWordBank.length) * 100;
+        let eval = "";
+        if (percent === 100) eval = "太完美了！你全都背起來了！🏆";
+        else if (percent >= 60) eval = "做得好！再接再厲！👍";
+        else eval = "看來還需要多練習喔！💪";
+        document.getElementById('evaluation-msg').textContent = eval;
+    }
+</script>
+
+</body>
+</html>
